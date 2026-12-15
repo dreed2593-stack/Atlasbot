@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="idle"
+            android:textSize="14sp" />
+        <Button
+            android:id="@+id/btn_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. Grant overlay permission" />
+        <Button
+            android:id="@+id/btn_access"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="2. Enable accessibility service" />
+        <Button
+            android:id="@+id/btn_capture"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="3. Start screen capture" />
+        <Button
+            android:id="@+id/btn_overlay_start"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="4. Show floating panel" />
+        <Button
+            android:id="@+id/btn_overlay_stop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Hide floating panel" />
+        <ImageView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="320dp"
+            android:layout_marginTop="8dp"
+            android:scaleType="fitCenter" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Lane left" />
+        <SeekBar android:id="@+id/sl_lane_l" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Lane top" />
+        <SeekBar android:id="@+id/sl_lane_t" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Lane right" />
+        <SeekBar android:id="@+id/sl_lane_r" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Lane bottom" />
+        <SeekBar android:id="@+id/sl_lane_b" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Cooldown (ms)" />
+        <SeekBar android:id="@+id/sl_cooldown" android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>
