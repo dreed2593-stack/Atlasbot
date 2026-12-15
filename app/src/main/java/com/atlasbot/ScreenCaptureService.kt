@@ -1,5 +1,4 @@
 package com.atlasbot
-
 import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
