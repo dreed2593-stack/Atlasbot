@@ -6,6 +6,6 @@ import org.opencv.android.OpenCVLoader
 class BotApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        OpenCVLoader.initLocal()
+        OpenCVLoader.initDebug()
     }
 }
