@@ -44,110 +44,151 @@ class ScreenCaptureService: Service() {
              private set
               }
 
-               private var projection: MediaProjection? = null
-                private var virtualDisplay: VirtualDisplay? = null
-                 private var reader: ImageReader? = null
+               private val lock = Any()
+                private var released = false
 
-                  override fun onBind(intent: Intent?): IBinder? = null
+                 private var projection: MediaProjection? = null
+                  private var projectionCallback: MediaProjection.Callback? = null
+                   private var virtualDisplay: VirtualDisplay? = null
+                    private var reader: ImageReader? = null
 
-                   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-                    val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
-                     if (data == null) {
-                      lastError = "no projection data"
-                       stopSelf()
-                        return START_NOT_STICKY
-                         }
+                     override fun onBind(intent: Intent?): IBinder? = null
 
-                          try {
-                           startForegroundWithType()
+                      override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                       val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
+                        if (data == null) {
+                         lastError = "no projection data"
+                          stopSelf()
+                           return START_NOT_STICKY
+                            }
 
-                            val mgr = getSystemService(MediaProjectionManager::class.java)
-                             projection = mgr.getMediaProjection(Activity.RESULT_OK, data)
+                             try {
+                              startForegroundWithType()
 
-                              val metrics = DisplayMetrics()
-                               val dm = getSystemService(DisplayManager::class.java)
-                                val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
-                                 @Suppress("DEPRECATION")
-                                  display.getRealMetrics(metrics)
+                               val mgr = getSystemService(MediaProjectionManager::class.java)
+                                val proj = mgr.getMediaProjection(Activity.RESULT_OK, data)
+                                 if (proj == null) {
+                                  lastError = "projection null"
+                                   stopSelf()
+                                    return START_NOT_STICKY
+                                     }
+                                      projection = proj
 
-                                   val w = (metrics.widthPixels * SCALE).toInt().coerceAtLeast(2)
-                                    val h = (metrics.heightPixels * SCALE).toInt().coerceAtLeast(2)
+                                       val cb = object: MediaProjection.Callback() {
+                                        override fun onStop() {
+                                         Log.i(TAG, "projection stopped by system")
+                                          releaseResources()
+                                           stopSelf()
+                                            }
+                                             }
+                                              projectionCallback = cb
+                                               proj.registerCallback(cb, Handler(Looper.getMainLooper()))
 
-                                     reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-                                      reader?.setOnImageAvailableListener({ r ->
-                                       val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
-                                        try {
-                                         val plane = image.planes[0]
-                                          val rowPadding = plane.rowStride - plane.pixelStride * w
-                                           val paddedWidth = w + rowPadding / plane.pixelStride
-                                            val padded = Bitmap.createBitmap(paddedWidth, h, Bitmap.Config.ARGB_8888)
-                                             padded.copyPixelsFromBuffer(plane.buffer)
-                                              val cropped = Bitmap.createBitmap(padded, 0, 0, w, h)
-                                               latest.getAndSet(cropped)?.recycle()
-                                                if (padded !== cropped) padded.recycle()
-                                                 } catch (e: Exception) {
-                                                  Log.e(TAG, "frame copy failed", e)
-                                                   } finally {
-                                                    image.close()
-                                                     }
-                                                      }, Handler(Looper.getMainLooper()))
+                                                val metrics = DisplayMetrics()
+                                                 val dm = getSystemService(DisplayManager::class.java)
+                                                  val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+                                                   @Suppress("DEPRECATION")
+                                                    display.getRealMetrics(metrics)
 
-                                                       virtualDisplay = projection?.createVirtualDisplay(
-                                                        "atlasbot",
-                                                         w, h, metrics.densityDpi,
-                                                          DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                                                           reader?.surface, null, null
-                                                            )
+                                                     val w = (metrics.widthPixels * SCALE).toInt().coerceAtLeast(2)
+                                                      val h = (metrics.heightPixels * SCALE).toInt().coerceAtLeast(2)
 
-                                                             running = true
-                                                              lastError = null
-                                                               return START_STICKY
-                                                                } catch (e: Exception) {
-                                                                 Log.e(TAG, "capture start failed", e)
-                                                                  lastError = e.javaClass.simpleName + ": " + (e.message ?: "")
-                                                                   running = false
-                                                                    stopSelf()
-                                                                     return START_NOT_STICKY
-                                                                      }
+                                                       reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+                                                        reader?.setOnImageAvailableListener({ r ->
+                                                         val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
+                                                          try {
+                                                           val plane = image.planes[0]
+                                                            val rowPadding = plane.rowStride - plane.pixelStride * w
+                                                             val paddedWidth = w + rowPadding / plane.pixelStride
+                                                              val padded = Bitmap.createBitmap(paddedWidth, h, Bitmap.Config.ARGB_8888)
+                                                               padded.copyPixelsFromBuffer(plane.buffer)
+                                                                val cropped = Bitmap.createBitmap(padded, 0, 0, w, h)
+                                                                 latest.getAndSet(cropped)?.recycle()
+                                                                  if (padded !== cropped) padded.recycle()
+                                                                   } catch (e: Exception) {
+                                                                    Log.e(TAG, "frame copy failed", e)
+                                                                     } finally {
+                                                                      image.close()
                                                                        }
+                                                                        }, Handler(Looper.getMainLooper()))
 
-                                                                        private fun startForegroundWithType() {
-                                                                         val notification = buildNotification()
-                                                                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                           ServiceCompat.startForeground(
-                                                                            this,
-                                                                             NOTIF_ID,
-                                                                              notification,
-                                                                               ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                                                                                )
-                                                                                 } else {
-                                                                                  startForeground(NOTIF_ID, notification)
-                                                                                   }
-                                                                                    }
+                                                                         virtualDisplay = proj.createVirtualDisplay(
+                                                                          "atlasbot",
+                                                                           w, h, metrics.densityDpi,
+                                                                            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                                                                             reader?.surface, null, null
+                                                                              )
 
-                                                                                     override fun onDestroy() {
-                                                                                      running = false
-                                                                                       virtualDisplay?.release()
-                                                                                        reader?.close()
-                                                                                         projection?.stop()
-                                                                                          latest.getAndSet(null)?.recycle()
-                                                                                           super.onDestroy()
-                                                                                            }
+                                                                               running = true
+                                                                                lastError = null
+                                                                                 return START_STICKY
+                                                                                  } catch (e: Exception) {
+                                                                                   Log.e(TAG, "capture start failed", e)
+                                                                                    lastError = e.javaClass.simpleName + ": " + (e.message ?: "")
+                                                                                     releaseResources()
+                                                                                      stopSelf()
+                                                                                       return START_NOT_STICKY
+                                                                                        }
+                                                                                         }
 
-                                                                                             private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL)
-                                                                                             .setContentTitle("AtlasBot")
-                                                                                             .setContentText("Screen capture active")
-                                                                                             .setSmallIcon(android.R.drawable.ic_menu_camera)
-                                                                                             .setOngoing(true)
-                                                                                             .build()
-
-                                                                                              override fun onCreate() {
-                                                                                               super.onCreate()
-                                                                                                val nm = getSystemService(NotificationManager::class.java)
-                                                                                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                                                                  nm.createNotificationChannel(
-                                                                                                   NotificationChannel(CHANNEL, "Capture", NotificationManager.IMPORTANCE_LOW)
-                                                                                                    )
+                                                                                          private fun startForegroundWithType() {
+                                                                                           val notification = buildNotification()
+                                                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                                                             ServiceCompat.startForeground(
+                                                                                              this,
+                                                                                               NOTIF_ID,
+                                                                                                notification,
+                                                                                                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                                                                                                  )
+                                                                                                   } else {
+                                                                                                    startForeground(NOTIF_ID, notification)
                                                                                                      }
                                                                                                       }
-                                                                                                      }
+
+                                                                                                       private fun releaseResources() {
+                                                                                                        synchronized(lock) {
+                                                                                                         if (released) return
+                                                                                                          released = true
+                                                                                                           }
+                                                                                                            running = false
+                                                                                                             virtualDisplay?.release()
+                                                                                                              virtualDisplay = null
+                                                                                                               reader?.close()
+                                                                                                                reader = null
+                                                                                                                 projectionCallback?.let { cb ->
+                                                                                                                  try {
+                                                                                                                   projection?.unregisterCallback(cb)
+                                                                                                                    } catch (_: Exception) {
+                                                                                                                     }
+                                                                                                                      }
+                                                                                                                       projectionCallback = null
+                                                                                                                        try {
+                                                                                                                         projection?.stop()
+                                                                                                                          } catch (_: Exception) {
+                                                                                                                           }
+                                                                                                                            projection = null
+                                                                                                                             latest.getAndSet(null)?.recycle()
+                                                                                                                              }
+
+                                                                                                                               override fun onDestroy() {
+                                                                                                                                releaseResources()
+                                                                                                                                 super.onDestroy()
+                                                                                                                                  }
+
+                                                                                                                                   private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL)
+                                                                                                                                   .setContentTitle("AtlasBot")
+                                                                                                                                   .setContentText("Screen capture active")
+                                                                                                                                   .setSmallIcon(android.R.drawable.ic_menu_camera)
+                                                                                                                                   .setOngoing(true)
+                                                                                                                                   .build()
+
+                                                                                                                                    override fun onCreate() {
+                                                                                                                                     super.onCreate()
+                                                                                                                                      val nm = getSystemService(NotificationManager::class.java)
+                                                                                                                                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                                                                                                        nm.createNotificationChannel(
+                                                                                                                                         NotificationChannel(CHANNEL, "Capture", NotificationManager.IMPORTANCE_LOW)
+                                                                                                                                          )
+                                                                                                                                           }
+                                                                                                                                            }
+                                                                                                                                            }
